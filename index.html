@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Генератор паттернов</title>
+<style>
+  :root {
+    --bg: #14141a;
+    --panel: #1e1e26;
+    --text: #e8e8ee;
+    --muted: #8a8a96;
+    --accent: #7b5cff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px;
+  }
+  h1 { font-size: 1.4rem; font-weight: 600; margin-bottom: 4px; }
+  .subtitle { color: var(--muted); font-size: 0.9rem; margin-bottom: 20px; }
+  .layout {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: stretch;
+    max-width: 1100px;
+    width: 100%;
+  }
+  .canvas-wrap { flex: 1 1 420px; max-width: 560px; }
+  canvas {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    display: block;
+    border-radius: 10px;
+    background: #000;
+  }
+  .hint { color: var(--muted); font-size: 0.78rem; margin-top: 8px; text-align: center; }
+  .panel {
+    flex: 0 1 320px;
+    background: var(--panel);
+    border-radius: 12px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .control label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.88rem;
+    margin-bottom: 6px;
+  }
+  .control .value { color: var(--accent); font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  select {
+    width: 100%;
+    padding: 8px;
+    border-radius: 8px;
+    border: 1px solid #33333e;
+    background: #26262f;
+    color: var(--text);
+    font-size: 0.88rem;
+  }
+  .row { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; }
+  .row input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; }
+  #downloadBtn {
+    margin-top: 8px;
+    padding: 12px;
+    border: none;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: filter 0.15s;
+  }
+  #downloadBtn:hover { filter: brightness(1.15); }
+  #downloadBtn:disabled { filter: grayscale(0.6) brightness(0.7); cursor: wait; }
+
+  /* ---------- Галерея: слайдер превью + полноэкранный просмотр ---------- */
+  .gallery {
+    width: 100%;
+    max-width: 1100px;
+    margin-top: 28px;
+  }
+  .gallery h2 { font-size: 1.05rem; font-weight: 600; margin-bottom: 12px; }
+  .slider {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    padding: 4px 2px 12px;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+  }
+  .slider::-webkit-scrollbar { height: 8px; }
+  .slider::-webkit-scrollbar-thumb { background: #33333e; border-radius: 4px; }
+  .slide {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+    border: none;
+    padding: 0;
+    background: none;
+    cursor: zoom-in;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .slide img {
+    display: block;
+    height: 160px;
+    width: auto;
+    border-radius: 10px;
+    transition: transform 0.15s;
+  }
+  .slide:hover img { transform: scale(1.04); }
+  @media (max-width: 600px) { .slide img { height: 120px; } }
+
+  /* полноэкранный просмотр (лайтбокс) */
+  .lightbox {
+    position: fixed;
+    inset: 0;
+    background: rgba(8, 8, 12, 0.92);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox img {
+    max-width: 94vw;
+    max-height: 92vh;
+    width: auto;
+    height: auto;
+    border-radius: 6px;
+    object-fit: contain;
+  }
+  .lightbox .close {
+    position: absolute;
+    top: 12px;
+    right: 16px;
+    width: 44px;
+    height: 44px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font-size: 1.6rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .lightbox .close:hover { background: rgba(255, 255, 255, 0.28); }
+  .lightbox .caption {
+    position: absolute;
+    bottom: 14px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+</style>
+</head>
+<body>
+  <h1>Генератор паттернов</h1>
+  <div class="subtitle">разработан с применением ИИ для написания кода в рамках курса «Инструменты дизайнера» студенткой ЦУ Агатой Максименко</div>
+
+  <div class="layout">
+    <div class="canvas-wrap">
+      <canvas id="gl" width="1024" height="1024"></canvas>
+    </div>
+
+    <div class="panel">
+      <div class="control">
+        <label>Зерно <span class="value" id="v-seed">42</span></label>
+        <input type="range" id="seed" min="0" max="1000" step="1" value="42">
+      </div>
+      <div class="control">
+        <label>Частота <span class="value" id="v-freq">1.0</span></label>
+        <input type="range" id="freq" min="0.3" max="2.5" step="0.05" value="1">
+      </div>
+      <div class="control">
+        <label>Вращение <span class="value" id="v-rot">1.0</span></label>
+        <input type="range" id="rot" min="0.2" max="4" step="0.05" value="1">
+      </div>
+      <div class="control">
+        <label>Резкость <span class="value" id="v-sharp">0.5</span></label>
+        <input type="range" id="sharp" min="0.05" max="1.5" step="0.05" value="0.5">
+      </div>
+      <div class="control">
+        <label>Течение <span class="value" id="v-flow">1.0</span></label>
+        <input type="range" id="flow" min="0" max="3" step="0.05" value="1">
+      </div>
+
+      <div class="control">
+        <label>Топология</label>
+        <select id="topology">
+          <option value="0">Плоскость (оригинал)</option>
+          <option value="1">Диск Пуанкаре (уход в бесконечность)</option>
+          <option value="2">Инверсия (Мёбиус)</option>
+        </select>
+      </div>
+
+      <div class="control">
+        <label>Акцент (обводка)</label>
+        <select id="accent">
+          <option value="0">Огонь (оригинал)</option>
+          <option value="1">Бирюза</option>
+          <option value="2">Магента</option>
+          <option value="3">Без обводки</option>
+        </select>
+      </div>
+
+      <div class="row">
+        <input type="checkbox" id="animate" checked>
+        <label for="animate">Анимировать</label>
+      </div>
+
+      <button id="downloadBtn">Скачать PNG</button>
+    </div>
+  </div>
+
+  <section class="gallery">
+    <h2>Галерея работ</h2>
+    <div class="slider" id="slider">
+      <button class="slide" data-caption="IMG 2446"><img src="images/thumb/img-2446-thumb.jpg" alt="IMG 2446"></button>
+      <button class="slide" data-caption="Кожаная куртка в коридоре"><img src="images/thumb/leather-jacket-thumb.jpg" alt="Кожаная куртка в коридоре"></button>
+      <button class="slide" data-caption="Огр в мехах среди телохранителей"><img src="images/thumb/ogre-fur-thumb.jpg" alt="Огр в мехах среди телохранителей"></button>
+      <button class="slide" data-caption="Осенний портрет в парке"><img src="images/thumb/autumn-portrait-thumb.jpg" alt="Осенний портрет в парке"></button>
+      <button class="slide" data-caption="Розовый мех на фоне осени"><img src="images/thumb/pink-fur-thumb.jpg" alt="Розовый мех на фоне осени"></button>
+    </div>
+  </section>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true">
+    <button class="close" id="lbClose" aria-label="Закрыть">×</button>
+    <img id="lbImg" src="" alt="">
+    <div class="caption" id="lbCaption"></div>
+  </div>
+
+<script>
+"use strict";
+
+// ---------- Шейдер: порт волновой рекурсии с обратной связью ----------
+// iter(): 4 параллельных волновых канала (vec4) с дышащим масштабом,
+// scene(): цепочка iter-делений (непрерывная дробь), сигмоидные ограничители,
+// mainImage(): 9 сэмплов антиалиасинга/моушн-блюра.
+// Статика: время задаётся Зерном, а не часами -> детерминизм кадра.
+const VERT = `
+attribute vec2 aPos;
+void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
+`;
+
+const FRAG = `
+precision highp float;
+uniform vec2  uResolution;
+uniform float uTime;
+uniform float uFreq;    // множитель пространственных частот ws0
+uniform float uRot;     // множитель углов a0
+uniform float uSharp;   // база blur (предохранитель делений)
+uniform vec3  uAccent;  // цвет обводки; при uAccent = vec3(-1) обводка выключена
+uniform int   uTopology; // 0 плоскость, 1 диск Пуанкаре, 2 инверсия
+uniform float uCurve;   // сила искажения топологии
+
+const float pi = 3.14159;
+
+float sigmoid(float x) { return x / (1.0 + abs(x)); }
+
+float iter(vec2 p, vec4 a, vec4 wt, vec4 ws, float t, float m, float stereo) {
+  float wp = 0.2;
+  vec4 phase = vec4(mod(t, wp), mod(t + wp * 0.25, wp), mod(t + wp * 0.5, wp), mod(t + wp * 0.75, wp)) / wp;
+  float zoom = 1.0 / (1.0 + 0.5 * (p.x * p.x + p.y * p.y));
+  vec4 scale = zoom * pow(vec4(2.0), -4.0 * phase);
+  vec4 ms = 0.5 - 0.5 * cos(2.0 * pi * phase);
+  vec4 pan = stereo / scale * (1.0 - phase) * (1.0 - phase);
+  vec4 v = ms * sin(wt * (t + m) + (m + ws * scale) * ((p.x + pan) * cos((t + m) * a) + p.y * sin((t + m) * a)));
+  return sigmoid(v.x + v.y + v.z + v.w + m);
+}
+
+vec3 scene(float gt, vec2 uv, vec4 a0, vec4 wt0, vec4 ws0, float blur) {
+  // нелинейное течение времени: темп дышит
+  float tm = mod(0.0411 * gt, 1.0);
+  tm = sin(2.0 * pi * tm * tm);
+  float t = 0.04 * gt + 0.05 * tm;
+
+  float stereo = 1.0 * (sigmoid(2.0 * (sin(1.325 * t * cos(0.5 * t)) + sin(-0.7 * t * sin(0.77 * t)))));
+  uv += 0.5 * sin(0.33 * t) * vec2(cos(t), sin(t));
+
+  // цепочка iter-делений: выход предыдущих -> фаза/частота следующих
+  float p0 = iter(uv, a0, wt0, ws0, t, 0.0, stereo);
+  float p1 = iter(uv, a0, wt0, ws0, t, p0, stereo);
+  float p2 = sigmoid(p0 / (p1 + blur));
+  float p3 = iter(uv, a0, wt0, ws0, t, p2, stereo);
+  float p4 = sigmoid(p3 / (p2 + blur));
+  float p5 = iter(uv, a0, wt0, ws0, t, p4, stereo);
+  float p6 = sigmoid(p4 / (p5 + blur));
+  float p7 = iter(uv, a0, wt0, ws0, t, p6, stereo);
+  float p8 = sigmoid(p4 / (p2 + blur));
+  float p9 = sigmoid(p8 / (p7 + blur));
+  float p10 = iter(uv, a0, wt0, ws0, t, p8, stereo);
+  float p11 = iter(uv, a0, wt0, ws0, t, p9, stereo);
+  float p12 = sigmoid(p11 / (p10 + blur));
+  float p13 = iter(uv, a0, wt0, ws0, t, p12, stereo);
+
+  float r = sigmoid(p0 + p1 + p5 + p7 + p10 + p11 + p13);
+  float g = sigmoid(p0 - p1 + p3 + p7 + p10 + p11);
+  float b = sigmoid(p0 + p1 + p3 + p5 + p11 + p13);
+  vec3 c = max(vec3(0.0), 0.4 + 0.6 * vec3(r, g, b));
+
+  // «канарейка»: изолиния там, где ветви проходят близко к нулю
+  float eps = 0.4;
+  float canary = min(abs(p1), abs(p2));
+  canary = min(canary, abs(p5));
+  canary = min(canary, abs(p7));
+  canary = min(canary, abs(p10));
+  float m = max(0.0, eps - canary) / eps;
+  m = sigmoid((m - 0.5) * 700.0 / (1.0 + 10.0 * blur)) * 0.5 + 0.5;
+  vec3 m3 = m * (1.0 - uAccent);
+  c *= 0.8 * (1.0 - m3) + 0.3;
+  return c;
+}
+
+// доменное отображение: паттерн тот же, входные координаты — новая топология
+vec2 domainMap(vec2 uv) {
+  float r2 = dot(uv, uv);
+  if (uTopology == 1) {
+    // псевдо-диск Пуанкаре: радиальное сжатие, растущее к краю круга r=1.
+    // Сохраняет направления из центра; за пределами круга — клампим к краю.
+    if (r2 > 1.0) uv = uv / sqrt(r2);
+    r2 = dot(uv, uv);
+    return uv / (1.0 - uCurve * r2);
+  }
+  if (uTopology == 2) {
+    // инверсия в круге (комплексное z -> 1/z): центр <-> бесконечность,
+    // окружности переходят в окружности, углы сохраняются (конформно)
+    float r2e = r2 + 0.02;
+    return uv / r2e * uCurve;
+  }
+  return uv;
+}
+
+void main() {
+  float s = min(uResolution.x, uResolution.y);
+  vec2 uv = (2.0 * gl_FragCoord.xy - vec2(uResolution)) / s;
+  uv = domainMap(uv);
+
+  float blur = uSharp * (uv.x * uv.x + uv.y * uv.y);
+
+  vec4 a0 = pi * vec4(0.1, -0.11, 0.111, -0.1111) * uRot;
+  vec4 wt0 = 2.0 * pi * vec4(0.3);
+  vec4 ws0 = 2.5 * vec4(11.0, 13.0, 11.0, 5.0) * uFreq;
+
+  float t = 1100.0 + uTime;
+  // 9 сэмплов: антиалиасинг + моушн-блюр (сдвиг координат и времени)
+  vec3 c = scene(t, uv, a0, wt0, ws0, blur)
+    + scene(t - 0.00185, uv + (1.0 + blur) * vec2(0.66 / s, 0.0), a0, wt0, ws0, blur)
+    + scene(t - 0.00370, uv + (1.0 + blur) * vec2(-0.66 / s, 0.0), a0, wt0, ws0, blur)
+    + scene(t - 0.00555, uv + (1.0 + blur) * vec2(0.0, 0.66 / s), a0, wt0, ws0, blur)
+    + scene(t - 0.00741, uv + (1.0 + blur) * vec2(0.0, -0.66 / s), a0, wt0, ws0, blur)
+    + scene(t - 0.00926, uv + (1.0 + blur) * vec2(0.5 / s, 0.5 / s), a0, wt0, ws0, blur)
+    + scene(t - 0.01111, uv + (1.0 + blur) * vec2(-0.5 / s, 0.5 / s), a0, wt0, ws0, blur)
+    + scene(t - 0.01296, uv + (1.0 + blur) * vec2(-0.5 / s, -0.5 / s), a0, wt0, ws0, blur)
+    + scene(t - 0.01481, uv + (1.0 + blur) * vec2(0.5 / s, -0.5 / s), a0, wt0, ws0, blur);
+  c /= 9.0;
+
+  gl_FragColor = vec4(c, 1.0);
+}
+`;
+
+// ---------- Состояние и акценты ----------
+const ACCENTS = [
+  { name: "Огонь (оригинал)", rgb: [1.0, 0.2, 0.0] },
+  { name: "Бирюза", rgb: [0.0, 0.85, 0.8] },
+  { name: "Магента", rgb: [0.9, 0.1, 0.8] },
+  { name: "Без обводки", rgb: [-1.0, 0.0, 0.0] }, // выключатель обводки
+];
+
+const CURVE = 0.6; // кривизна топологии захардкожена
+const state = {
+  seed: 42, freq: 1, rot: 1, sharp: 0.5, flow: 1,
+  topology: 0, accent: 0, animating: true, time: 0,
+};
+
+// ---------- WebGL boilerplate ----------
+const canvas = document.getElementById("gl");
+const gl = canvas.getContext("webgl", { preserveDrawingBuffer: true, antialias: false });
+
+function compileOn(ctx, type, src) {
+  const sh = ctx.createShader(type);
+  ctx.shaderSource(sh, src);
+  ctx.compileShader(sh);
+  if (!ctx.getShaderParameter(sh, ctx.COMPILE_STATUS)) throw new Error(ctx.getShaderInfoLog(sh));
+  return sh;
+}
+function makeProgram(ctx) {
+  const pr = ctx.createProgram();
+  ctx.attachShader(pr, compileOn(ctx, ctx.VERTEX_SHADER, VERT));
+  ctx.attachShader(pr, compileOn(ctx, ctx.FRAGMENT_SHADER, FRAG));
+  ctx.linkProgram(pr);
+  if (!ctx.getProgramParameter(pr, ctx.LINK_STATUS)) throw new Error(ctx.getProgramInfoLog(pr));
+  return pr;
+}
+function fullscreenQuad(ctx, pr) {
+  const b = ctx.createBuffer();
+  ctx.bindBuffer(ctx.ARRAY_BUFFER, b);
+  ctx.bufferData(ctx.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), ctx.STATIC_DRAW);
+  const ap = ctx.getAttribLocation(pr, "aPos");
+  ctx.enableVertexAttribArray(ap);
+  ctx.vertexAttribPointer(ap, 2, ctx.FLOAT, false, 0, 0);
+}
+function setUniforms(ctx, pr, W, H) {
+  const loc = (n) => ctx.getUniformLocation(pr, n);
+  ctx.uniform2f(loc("uResolution"), W, H);
+  ctx.uniform1f(loc("uTime"), state.time + state.seed * 1.7);
+  ctx.uniform1f(loc("uFreq"), state.freq);
+  ctx.uniform1f(loc("uRot"), state.rot);
+  ctx.uniform1f(loc("uSharp"), state.sharp);
+  ctx.uniform3fv(loc("uAccent"), ACCENTS[state.accent].rgb);
+  ctx.uniform1i(loc("uTopology"), state.topology);
+  ctx.uniform1f(loc("uCurve"), CURVE);
+}
+
+const prog = makeProgram(gl);
+gl.useProgram(prog);
+fullscreenQuad(gl, prog);
+
+function draw() {
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  setUniforms(gl, prog, canvas.width, canvas.height);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+// ---------- UI ----------
+function bindSlider(id, key, fmt) {
+  const el = document.getElementById(id);
+  const out = document.getElementById("v-" + id);
+  el.addEventListener("input", () => {
+    state[key] = parseFloat(el.value);
+    out.textContent = fmt(state[key]);
+    if (!state.animating) draw();
+  });
+}
+bindSlider("seed", "seed", (v) => Math.round(v));
+bindSlider("freq", "freq", (v) => v.toFixed(2));
+bindSlider("rot", "rot", (v) => v.toFixed(2));
+bindSlider("sharp", "sharp", (v) => v.toFixed(2));
+bindSlider("flow", "flow", (v) => v.toFixed(2));
+
+document.getElementById("accent").addEventListener("change", (e) => {
+  state.accent = parseInt(e.target.value);
+  if (!state.animating) draw();
+});
+
+document.getElementById("topology").addEventListener("change", (e) => {
+  state.topology = parseInt(e.target.value);
+  if (!state.animating) draw();
+});
+
+const animateBox = document.getElementById("animate");
+animateBox.addEventListener("change", () => {
+  state.animating = animateBox.checked;
+  if (state.animating) requestAnimationFrame(tick);
+  else draw();
+});
+
+let lastTs = 0;
+function tick(ts) {
+  if (!state.animating) return;
+  const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
+  lastTs = ts;
+  state.time += dt * state.flow; // Течение = скорость времени
+  draw();
+  requestAnimationFrame(tick);
+}
+
+// ---------- Скачивание PNG: оффскрин-рендер 1024×1024 ----------
+const btn = document.getElementById("downloadBtn");
+btn.addEventListener("click", () => {
+  btn.disabled = true;
+  btn.textContent = "Рендер 1024×1024…";
+  setTimeout(() => {
+    const off = document.createElement("canvas");
+    off.width = 1024; off.height = 1024;
+    const g2 = off.getContext("webgl", { preserveDrawingBuffer: true });
+    const pr2 = makeProgram(g2);
+    g2.useProgram(pr2);
+    fullscreenQuad(g2, pr2);
+    setUniforms(g2, pr2, off.width, off.height);
+    g2.drawArrays(g2.TRIANGLES, 0, 3);
+    off.toBlob((blob) => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `resonance-seed${state.seed}.png`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      btn.disabled = false;
+      btn.textContent = "Скачать PNG";
+    }, "image/png");
+  }, 30);
+});
+
+// ---------- Старт ----------
+draw();
+if (state.animating) requestAnimationFrame(tick);
+</script>
+
+<script>
+"use strict";
+// ---------- Галерея: превью -> полноэкранный просмотр ----------
+// Полное изображение = превью без суффикса -thumb и без папки thumb/
+function fullSrc(thumbSrc) {
+  return thumbSrc.replace("images/thumb/", "images/").replace("-thumb.jpg", ".jpg");
+}
+const lightbox = document.getElementById("lightbox");
+const lbImg = document.getElementById("lbImg");
+const lbCaption = document.getElementById("lbCaption");
+
+function openLightbox(thumbSrc, caption) {
+  lbImg.src = fullSrc(thumbSrc);
+  lbImg.alt = caption;
+  lbCaption.textContent = caption;
+  lightbox.classList.add("open");
+  document.body.style.overflow = "hidden"; // без прокрутки фона
+}
+function closeLightbox() {
+  lightbox.classList.remove("open");
+  lbImg.src = "";
+  document.body.style.overflow = "";
+}
+
+document.querySelectorAll(".slide").forEach((btn) => {
+  btn.addEventListener("click", () =>
+    openLightbox(btn.querySelector("img").getAttribute("src"), btn.dataset.caption || ""));
+});
+document.getElementById("lbClose").addEventListener("click", closeLightbox);
+// клик по тёмному фону (мимо картинки) тоже закрывает
+lightbox.addEventListener("click", (e) => {
+  if (e.target === lightbox) closeLightbox();
+});
+// Esc закрывает, стрелки листают
+window.addEventListener("keydown", (e) => {
+  if (!lightbox.classList.contains("open")) return;
+  if (e.key === "Escape") closeLightbox();
+  const slides = [...document.querySelectorAll(".slide")];
+  const cur = slides.findIndex((b) => fullSrc(b.querySelector("img").getAttribute("src")) === lbImg.src);
+  if (e.key === "ArrowRight") openLightbox(slides[(cur + 1) % slides.length].querySelector("img").getAttribute("src"),
+                                            slides[(cur + 1) % slides.length].dataset.caption);
+  if (e.key === "ArrowLeft")  openLightbox(slides[(cur - 1 + slides.length) % slides.length].querySelector("img").getAttribute("src"),
+                                            slides[(cur - 1 + slides.length) % slides.length].dataset.caption);
+});
+</script>
+</body>
+</html>
